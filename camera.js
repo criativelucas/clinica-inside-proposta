@@ -6,6 +6,8 @@ export const PASSA = { corte: 1, petalas: 2, fenda: 3, tampa: 4, floresce: 5, lu
 const circulo = ([ax, ay], [bx, by], [cx, cy]) => { const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by)), a = ax * ax + ay * ay, b = bx * bx + by * by, c = cx * cx + cy * cy, x = (a * (by - cy) + b * (cy - ay) + c * (ay - by)) / d, y = (a * (cx - bx) + b * (ax - cx) + c * (bx - ax)) / d; return [x, y, Math.hypot(ax - x, ay - y)]; };
 const lua = (p, fora, dentro, q) => ({ p, q, fora: circulo(p, fora, q), dentro: circulo(p, dentro, q) });
 const GRANDE = lua([.32, .004], [.62, .215], [.64, .145], [.99, .146]), PEQUENA = lua([.405, .004], [.565, .068], [.556, .038], [.724, -.020]);
+/** janela de uma pétala (o miolo entre os crescentes), raio 100, apontando para a direita */
+export const petalaD = (() => { const r = +(GRANDE.fora[2] * 100).toFixed(2); return `M32 0A${r} ${r} 0 0 0 99 14.6Q109 9.5 117 0Q109-9.5 99-14.6A${r} ${r} 0 0 0 32 0Z`; })();
 /** o mesmo símbolo em SVG, para o topo da página */
 export const simboloSVG = () => { const n = v => +(v * 50).toFixed(2), d = (l, s) => `M${n(l.p[0])} ${n(l.p[1] * s)}A${n(l.fora[2])} ${n(l.fora[2])} 0 0 ${s > 0 ? 0 : 1} ${n(l.q[0])} ${n(l.q[1] * s)}A${n(l.dentro[2])} ${n(l.dentro[2])} 0 0 ${s > 0 ? 1 : 0} ${n(l.p[0])} ${n(l.p[1] * s)}Z`; return `<svg viewBox="-51 -51 102 102" aria-hidden="true">${Array.from({ length: 8 }, (_, k) => `<path transform="rotate(${k * 45 + 22.5})" d="${d(GRANDE, 1)}${d(GRANDE, -1)}${d(PEQUENA, k % 2 ? -1 : 1)}"/>`).join('')}</svg>`; };
 
@@ -14,7 +16,8 @@ const VERT = `#version 300 es
 in vec2 a;void main(){gl_Position=vec4(a,0.,1.);}`;
 const FRAG = `#version 300 es
 precision highp float;
-uniform vec2 R,cA,cB,lado,luz,foco,mao;uniform vec4 fA,fB,gA,gB,borra,sim,sim2;uniform float t,T,texel,obj,ap;uniform int tipo;
+#define FC (gl_FragCoord.xy-orig)
+uniform vec2 orig,R,cA,cB,lado,luz,foco,mao;uniform vec4 fA,fB,gA,gB,borra,sim,sim2;uniform float t,T,texel,obj,ap;uniform int tipo;
 uniform sampler2D tA,tB,tS;out vec4 o;
 // f: centro na foto e tamanho | g: giro da câmera (y, x, z) e aproximação | c: ponto da tela | medidas em alturas de tela, y para baixo
 const vec3 OURO=vec3(.86,.70,.42),FUNDO=vec3(.090,.063,.043);
@@ -31,9 +34,9 @@ vec3 plano(sampler2D s,vec2 p,vec4 f,vec4 g,float l0){
   float perto=dot(textureLod(s,clamp(uv,.02,.98),5.).rgb,vec3(.333));uv+=vec2(g.x,-g.y)*(perto-.16)*.16;
   return le(s,uv,l);}
 vec3 cena(sampler2D s,vec2 p,vec4 f,vec4 g,float ld,float lz,float fo){
-  vec3 c=vec3(0.);float forca=length(borra)+fo*.05;int n=forca>.015?9:1;float grao=ruido(gl_FragCoord.xy*1.3+7.);
+  vec3 c=vec3(0.);float forca=length(borra)+fo*.05;int n=forca>.015?9:1;float grao=ruido(FC.xy*1.3+7.);
   for(int i=0;i<n;i++){float e=n==1?0.:(float(i)+grao)/float(n)-.5;vec2 q=p+borra.xy*e+p*borra.z*e;q=gira(borra.w*e)*q;if(fo>.01){float a=(float(i)+grao)*2.4;q+=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/float(n))*fo*.05;}c+=plano(s,q,f,g,n==1?0.:1.+fo*2.4);}
-  c/=float(n);vec2 u=gl_FragCoord.xy/R;float w=ld>1.5?1.-smoothstep(.36,.60,u.y):ld>.5?smoothstep(.44,.74,u.x):ld>-.5?0.:1.-smoothstep(.26,.58,u.x);
+  c/=float(n);vec2 u=FC.xy/R;float w=ld>1.5?1.-smoothstep(.36,.60,u.y):ld>.5?smoothstep(.44,.74,u.x):ld>-.5?0.:1.-smoothstep(.26,.58,u.x);
   c=mix(c,FUNDO*.55,w*.86);c*=1.-.45*smoothstep(.45,1.25,length(p));return c*lz;}
 
 // ---------- o símbolo. Devolve a distância até a borda (positivo dentro), em raios
@@ -57,7 +60,7 @@ vec4 ouro(vec2 tela,vec3 c){ // sim: x, y, raio, força | sim2: abertura, giro, 
 
 float lobos(vec2 q,float n,float fundo){return mix(fundo,1.,pow(abs(cos(atan(q.y,q.x)*n*.5)),.6));}
 void main(){
-  vec2 tela=vec2(gl_FragCoord.x,R.y-gl_FragCoord.y)/R.y,asp=vec2(R.x/R.y,1.),pc=tela-asp*.5,pA=tela-cA,pB=tela-cB;float px=1./R.y;vec3 c;
+  vec2 tela=vec2(FC.x,R.y-FC.y)/R.y,asp=vec2(R.x/R.y,1.),pc=tela-asp*.5,pA=tela-cA,pB=tela-cB;float px=1./R.y;vec3 c;
   #define A(p) cena(tA,p,fA,gA,lado.x,luz.x,foco.x)
   #define B(p) cena(tB,p,fB,gB,lado.y,luz.y,foco.y)
   float k=t*t*(3.-2.*t);
@@ -81,9 +84,9 @@ void main(){
     vec2 n=gira(-.42+t*.5)*(pc-vec2(xc,0.));bool dir=n.x>0.;c=dir?B(pB):A(pA);c*=1.-.6*exp(min(d,0.)/.10);
     if(d>-px){vec3 s=textureLod(tS,vec2(.5+q.x*.42,.5+q.y*.36),1.5).rgb*(1.05-.5*smoothstep(.10,0.,abs(q.x+.05*sin(q.y*2.))));s+=OURO*exp(-max(d,0.)/.008)*.7;c=mix(c,s,smoothstep(-px,px,d));}}
   c=ouro(tela,c).rgb;
-  c=mix(c,c*c*(3.-2.*c),.22);c+=(ruido(gl_FragCoord.xy+fract(T)*61.)-.5)*.035;o=vec4(clamp(c,0.,1.),1.);}`;
+  c=mix(c,c*c*(3.-2.*c),.22);c+=(ruido(FC.xy+fract(T)*61.)-.5)*.035;o=vec4(clamp(c,0.,1.),1.);}`;
 
-export async function criarCamera(tela, fotos) {
+export async function criarCamera(tela, fotos, pasta = 'arte/') {
   const g = tela.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }); if (!g) throw Error('sem WebGL2');
   const monta = (tipo, src) => { const s = g.createShader(tipo); g.shaderSource(s, src); g.compileShader(s); return s; };
   const prog = g.createProgram(), frag = monta(g.FRAGMENT_SHADER, FRAG); g.attachShader(prog, monta(g.VERTEX_SHADER, VERT)); g.attachShader(prog, frag); g.linkProgram(prog);
@@ -91,7 +94,7 @@ export async function criarCamera(tela, fotos) {
   if (!g.getProgramParameter(prog, g.LINK_STATUS)) throw Error(g.getShaderInfoLog(frag) || g.getProgramInfoLog(prog) || 'WebGL perdido'); g.useProgram(prog);
   g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); const a = g.getAttribLocation(prog, 'a'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
   const u = new Proxy({}, { get: (o, n) => o[n] ??= g.getUniformLocation(prog, n) });
-  const carrega = (t, nome) => new Promise(ok => { const im = new Image(); im.onerror = ok; im.onload = () => { g.activeTexture(g.TEXTURE3); g.bindTexture(g.TEXTURE_2D, t); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, im); g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); ok(); }; im.src = `arte/${nome}.webp`; });
+  const carrega = (t, nome) => new Promise(ok => { const im = new Image(); im.onerror = ok; im.onload = () => { g.activeTexture(g.TEXTURE3); g.bindTexture(g.TEXTURE_2D, t); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, im); g.generateMipmap(g.TEXTURE_2D); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR); ok(); }; im.src = `${pasta}${nome}.webp`; });
   const tex = {}, prontas = fotos.map(nome => { const t = tex[nome] = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.texImage2D(g.TEXTURE_2D, 0, g.RGB, 1, 1, 0, g.RGB, g.UNSIGNED_BYTE, new Uint8Array([23, 16, 11])); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE); return carrega(t, nome); });
   g.uniform1i(u.tA, 0); g.uniform1i(u.tB, 1); g.uniform1i(u.tS, 2);
   let dpr = Math.min(devicePixelRatio || 1, 1.6), lentos = 0; const liga = (n, t) => { g.activeTexture(g.TEXTURE0 + n); g.bindTexture(g.TEXTURE_2D, t); };
@@ -100,12 +103,13 @@ export async function criarCamera(tela, fotos) {
     mede() { tela.width = Math.round(tela.clientWidth * dpr); tela.height = Math.round(tela.clientHeight * dpr); g.viewport(0, 0, tela.width, tela.height); },
     // ponytail: baixa a resolução quando engasga; nunca sobe de volta
     ritmo(ms) { lentos = ms > 40 && ms < 200 ? lentos + 1 : Math.max(0, lentos - 1); if (lentos > 20 && dpr > .8) { dpr *= .8; lentos = 0; cam.mede(); } },
-    desenha(e) {
-      const b = e.b ?? e.a; liga(0, tex[e.a.img]); liga(1, tex[b.img]); liga(2, tex.seda); g.uniform2f(u.R, tela.width, tela.height);
+    // ret: [x, y, largura, altura] em pixels da tela, para desenhar só um pedaço
+    desenha(e, ret) {
+      const b = e.b ?? e.a, [rx, ry, rw, rh] = ret ? ret.map(v => Math.round(v * dpr)) : [0, 0, tela.width, tela.height], oy = tela.height - ry - rh; g.viewport(rx, oy, rw, rh); g[ret ? 'enable' : 'disable'](g.SCISSOR_TEST); if (ret) g.scissor(rx, oy, rw, rh); g.uniform2f(u.orig, rx, oy); liga(0, tex[e.a.img]); liga(1, tex[b.img]); liga(2, tex.seda); g.uniform2f(u.R, rw, rh);
       for (const [L, s] of [['A', e.a], ['B', b]]) { g.uniform2fv(u['c' + L], s.c); g.uniform4fv(u['f' + L], s.f); g.uniform4fv(u['g' + L], s.g); }
       g.uniform2f(u.lado, e.a.lado, b.lado); g.uniform2f(u.luz, e.a.luz, b.luz); g.uniform2f(u.foco, e.a.foco, b.foco); g.uniform2f(u.mao, e.mao[0], e.mao[1]);
       g.uniform4fv(u.borra, e.borra); g.uniform4fv(u.sim, e.sim); g.uniform4fv(u.sim2, e.sim2); g.uniform1i(u.tipo, e.b ? e.tipo : 0); for (const n of ['T', 't', 'obj', 'ap']) g.uniform1f(u[n], e[n]);
-      g.uniform1f(u.texel, 768 / tela.height); g.drawArrays(g.TRIANGLES, 0, 3);
+      g.uniform1f(u.texel, 768 / rh); g.drawArrays(g.TRIANGLES, 0, 3);
     },
   };
   cam.mede(); return cam;

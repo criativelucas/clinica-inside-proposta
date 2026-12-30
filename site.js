@@ -1,5 +1,5 @@
 // A rolagem é a câmera. Cada objeto aparece fechado ("por fora") e abre ("por dentro"); depois a câmera chega perto.
-import { criarCamera, simboloSVG, PASSA } from './camera.js?v=1';
+import { criarCamera, simboloSVG, PASSA } from './camera.js?v=2';
 const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)], raiz = document.documentElement;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, rampa = (v, a, b) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); }, pico = t => Math.sin(clamp(t) * Math.PI);
 const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
